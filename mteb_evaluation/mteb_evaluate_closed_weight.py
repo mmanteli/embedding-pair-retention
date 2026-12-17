@@ -3,12 +3,12 @@ from mteb.cache import ResultCache
 from sentence_transformers import SentenceTransformer
 import sys
 import os
-from data_and_encoder import load_model
 import numpy as np
 from typing import Optional 
 from mteb import EncoderProtocol, TaskMetadata
 from mteb.models.model_meta import ModelMeta
 from torch.utils.data import DataLoader
+
 
 
 try:
@@ -20,6 +20,16 @@ except ImportError:
         from typing import Any
         PromptType = Any
 
+
+def load_model(model_name):
+    model = SentenceTransformer(
+            model_name,
+            trust_remote_code=True,
+            device="cuda" if torch.cuda.is_available() else "cpu",
+            model_kwargs={"attn_implementation": "sdpa"}
+        )
+    print("Model loaded")
+    return model 
 
 # get sentences from data loader to feed to openai/gemini model
 # as they cannot handle data loader
@@ -124,6 +134,27 @@ class OpenAIEmbedder(EncoderProtocol):
         return np.array(all_embeddings)
 
 
+def gemini_task_type(task_metadata, prompt_type):
+    """
+    Gemini task_type, chosen with the same rules as get_instructions() in
+    data_and_encoder_closed_source.py:
+      - symmetric tasks (rte*, tatoeba): SEMANTIC_SIMILARITY on both sides
+      - asymmetric tasks: RETRIEVAL_QUERY on the query side, RETRIEVAL_DOCUMENT on the document side
+    MTEB tells the sides apart with prompt_type. Tasks that give no prompt_type (e.g. Summarization,
+    which compares summaries to summaries) have no query/document sides, so they are treated as
+    symmetric.
+    """
+    name = (task_metadata.name if task_metadata is not None else "").lower()
+    if name.startswith("rte") or "tatoeba" in name:
+        return "SEMANTIC_SIMILARITY"
+    side = getattr(prompt_type, "value", prompt_type)
+    if side == "query":
+        return "RETRIEVAL_QUERY"
+    if side == "document":
+        return "RETRIEVAL_DOCUMENT"
+    return "SEMANTIC_SIMILARITY"
+
+
 # Same for gemini
 class GeminiEmbedder(EncoderProtocol):
     """
@@ -184,7 +215,12 @@ class GeminiEmbedder(EncoderProtocol):
         else:
             raise ValueError(f"Unexpected input type: {type(inputs)}")
         
-        print(f"[ENCODE] prompt_type={prompt_type}, n_sentences={len(sentences)}, "
+        from google.genai import types
+        task_type = gemini_task_type(task_metadata, prompt_type)
+        config = types.EmbedContentConfig(task_type=task_type)
+
+        print(f"[ENCODE] task={getattr(task_metadata, 'name', None)}, prompt_type={prompt_type}, "
+              f"task_type={task_type}, n_sentences={len(sentences)}, "
               f"longest={max(len(s) for s in sentences)} chars")
 
         # FIXED: new SDK uses client.models.embed_content()
@@ -192,7 +228,8 @@ class GeminiEmbedder(EncoderProtocol):
         for i, s in enumerate(sentences):
             result = self.client.models.embed_content(
                 model=self._model_name,
-                contents=s  # FIXED: 'contents' not 'content' in new SDK
+                contents=s,  # FIXED: 'contents' not 'content' in new SDK
+                config=config,
             )
             all_embeddings.append(result.embeddings[0].values)  # FIXED: new response structure
             if i > 0 and i % 50 == 0:
@@ -280,23 +317,25 @@ def get_webfaq(langs_to_select=None):
     return mteb.get_task("WebFAQRetrieval", hf_subsets=chosen)
 
 
+# Same tasks as the "default" task group of mteb_evaluate.py.
+# WebFAQ is left out: too many API calls (too costly).
 default_tasks = mteb.get_tasks(
-    tasks=["ARCChallenge", "SummEvalSummarization.v2"], 
+    tasks=["ARCChallenge", "SummEvalSummarization.v2", "RTE3"],
     languages=languages
 )
 
 
 tatoeba_restricted = get_tatoeba()
-# trying to run with one at a time
 #webfaq_langs=["ell"]
 #webfaq_restricted = get_webfaq(langs_to_select=webfaq_langs)
-tasks = list(default_tasks)  # + [tatoeba_restricted] +   # webfaq is IMPOSSIBLE
+tasks = list(default_tasks) + [tatoeba_restricted]
+print(tasks)
 
 
 #if tasks == [webfaq_restricted]:
 #    outfile = f"mteb_out/{model_name.replace('/', '__')}__webfaq_{'-'.join(webfaq_langs)}"
 #else:
-outfile = f"mteb_out/{model_name.replace('/', '__')}"
+outfile = f"/scratch/project_2022882/amanda/anonymous-repo/embedding-pair-retention/mteb_out/{model_name.replace('/', '__')}"
 os.makedirs(outfile, exist_ok=True)
 
 cache = ResultCache(cache_path=outfile)

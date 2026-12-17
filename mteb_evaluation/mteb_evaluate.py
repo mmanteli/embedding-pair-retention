@@ -1,30 +1,33 @@
+import sys
+# Hide training-only packages from the pytorch module. Transformers 4.51 (.tf4mtebvenv, llama-embed-nemotron)
+# imports them on load if installed, and the module's versions are built for newer transformers:
+#   deepspeed -> circular import with transformers; apex -> no apex.amp any more; peft -> same risk.
+# Evaluation uses none of them. With this, find_spec() returns None and transformers skips them.
+for _pkg in ("deepspeed", "apex", "peft"):
+    sys.modules[_pkg] = None
 import mteb
 from mteb.cache import ResultCache
 from sentence_transformers import SentenceTransformer
 import sys
 import os
-from data_and_encoder import load_model
 languages = ["fra", "zho", "ita", "deu", "jpn", "bul", "fin", "hin", "ell", "fas", "ukr", "vie", "eng"]
 langauges_tatoeba = [f"{i}-eng" for i in languages if i!="eng"]
 
 
-assert len(sys.argv) == 2, "Give model to evaluate"
+def load_model(model_name):
+    model = mteb.get_model(model_name)
+    return model
+
+task_groups = ("default", "webfaq", "all")
+assert len(sys.argv) in (2, 3), f"Usage: mteb_evaluate.py <model> [{'|'.join(task_groups)}] (default: all)"
 model_name = sys.argv[1]
+task_group = sys.argv[2] if len(sys.argv) == 3 else "all"
+assert task_group in task_groups, f"task group must be one of {task_groups}, got {task_group}"
 if os.path.exists(model_name):
     # take basename and convert
-    model_name = os.path.basename(model_name).replace("__", "/")
-#try:
-#    model = mteb.get_model(model_name, trust_remote_code=True) # if the model is not implemented in MTEB it will be eq. to SentenceTransformer(model_name)
-#except:
+    model_name = os.path.basename(model_name).replace("__", "/")   # for model loading
 model = load_model(model_name)
-model.eval()
-
-
-# example of queries
-#model = SentenceTransformer(
-#    "intfloat/multilingual-e5-small", 
-# prompts={"query": "Query:", "document": "Passage:"}
-#)
+# no model.eval(): mteb wrappers (AbsEncoder) are not torch modules and have no eval()
 
 def get_tatoeba():
     # from ChatGPT
@@ -95,8 +98,7 @@ def get_webfaq():
 default_tasks = mteb.get_tasks(tasks=[
                             "ARCChallenge", 
                             "SummEvalSummarization.v2",
-                            #"SuperGlueBoolQ",
-                            #"RTE3"
+                            "RTE3",
                             ], 
                             languages=languages
                             )
@@ -105,13 +107,20 @@ tatoeba_restricted = get_tatoeba()
 webfaq_restricted = get_webfaq()
 #print(default_tasks)
 #print(tatoeba_restricted)
-tasks = list(default_tasks) + [tatoeba_restricted] + [webfaq_restricted]
+# WebFAQ is its own group because it is much slower than the others (hours vs minutes)
+if task_group == "default":
+    tasks = list(default_tasks) + [tatoeba_restricted]
+elif task_group == "webfaq":
+    tasks = [webfaq_restricted]
+else:
+    tasks = list(default_tasks) + [tatoeba_restricted] + [webfaq_restricted]
 
 print(tasks)
 # evaluate
-outfile = f"mteb_out/{model_name.replace('/', '__')}"
+outfile = f"/scratch/project_2022882/amanda/anonymous-repo/embedding-pair-retention/mteb_out/{model_name.replace('/', '__')}"
 os.makedirs(outfile, exist_ok=True)
 
 cache = ResultCache(cache_path=outfile)
 results = mteb.evaluate(model, tasks=tasks, cache=cache, encode_kwargs={"batch_size": 8})
-print(results) # just in case
+print(model_name)
+print(results) # just in case 

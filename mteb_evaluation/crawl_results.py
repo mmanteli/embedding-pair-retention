@@ -33,7 +33,7 @@ selected_tasks = [#("Retrieval", "ARCChallenge"),
                   #("Retrieval", "WebFAQRetrieval")
                   ]
 
-model_names = ["openai__text-embedding-3-small", "openai__text-embedding-3-large", "google__gemini-embedding-001"] + glob("/flash/project_462000883/models/*")
+model_names = ["openai__text-embedding-3-small", "openai__text-embedding-3-large", "google__gemini-embedding-001"] + glob("/scratch/project_2022882/amanda/anonymous-repo/models/*")
 model_names = [os.path.basename(m).replace("__", "/") for m in model_names]
 model_names += [m.split("/")[-1] for m in model_names]   # checking for different formats...?
 
