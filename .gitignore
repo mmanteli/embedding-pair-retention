@@ -1,0 +1,16 @@
+.*venv*
+*_old
+dev
+utils
+logs
+embeddings
+results
+stats
+fitted_models
+past_results
+__pycache__
+mteb_out*
+knn_results
+aggregate*.csv
+plots_for_the_paper
+notes

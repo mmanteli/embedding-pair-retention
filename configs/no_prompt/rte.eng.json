@@ -1,0 +1,4 @@
+{
+    "data_name": "data/rte.eng",
+    "columns": "('premise', 'hypothesis')"
+}

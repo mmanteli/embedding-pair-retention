@@ -1,0 +1,5 @@
+{
+    "data_name": "data/webfaq",
+    "columns": "('question', 'answer')",
+    "prompt": "Retrieve text based on user query."
+}

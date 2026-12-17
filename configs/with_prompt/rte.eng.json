@@ -1,0 +1,5 @@
+{
+    "data_name": "data/rte.eng",
+    "columns": "('premise', 'hypothesis')",
+    "prompt": "Retrieve text that are semantically similar to the given text."
+}

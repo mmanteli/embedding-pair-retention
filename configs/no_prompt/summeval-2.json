@@ -1,4 +1,4 @@
 {
-    "data_name": "mteb/summeval",
+    "data_name": "data/summeval-2",
     "columns": "('text','summary')"
 }

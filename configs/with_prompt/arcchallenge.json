@@ -1,5 +1,5 @@
 {
-    "data_name": "mteb/ARCChallenge",
-    "columns": "('query', 'document')",
+    "data_name": "data/arcchallenge",
+    "columns": "('question', 'answer')",
     "prompt": "Retrieve the answer to the question."
 }

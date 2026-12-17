@@ -1,0 +1,4 @@
+{
+    "data_name": "data/webfaq",
+    "columns": "('question', 'answer')"
+}

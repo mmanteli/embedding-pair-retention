@@ -1,5 +1,5 @@
 {
-    "data_name": "mteb/summeval",
-    "columns": "('text', 'summary')",
-    "prompt": "Given a news article, retrieve semantically similar summaries."
+    "data_name": "data/summeval-2",
+    "columns": "('text','summary')",
+    "prompt": "Given a news summary, retrieve other semantically similar summaries."
 }

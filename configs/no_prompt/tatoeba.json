@@ -1,4 +1,4 @@
 {
-    "data_name": "sentence-transformers/parallel-sentences-tatoeba",
+    "data_name": "data/tatoeba",
     "columns": "('english', 'non_english')"
 }
