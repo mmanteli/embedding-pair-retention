@@ -1,5 +1,5 @@
 from sklearn.decomposition import FastICA, PCA
-from sca.models import SCA, SCANonlinear
+#from sca.models import SCA, SCANonlinear
 from sklearn.preprocessing import normalize
 from sentence_transformers import SentenceTransformer
 from datasets import load_dataset, load_from_disk, DatasetDict, Dataset, Value
@@ -101,15 +101,17 @@ def init_model(method, num_components, random_init):
                        whiten='unit-variance', 
                        max_iter=500000)
     elif method == "SCA":
-        return SCA(n_components=num_components,
-                   n_epochs=10000,
-                   init=random_state_SCA,   # rand recommended for > 1 population, which we assume to have
-                   lam_sparse=0.005)  # recommended by devs to be between 1e-2 and 1e-1
+        raise NotImplementedError("Current env cannot run SCA")
+        #return SCA(n_components=num_components,
+        #           n_epochs=10000,
+        #           init=random_state_SCA,   # rand recommended for > 1 population, which we assume to have
+        #           lam_sparse=0.005)  # recommended by devs to be between 1e-2 and 1e-1
     elif method == "nonlinear-SCA":
-        return SCANonlinear(n_components=num_components,
-                            n_epochs=10000,
-                            init=random_state_SCA,   # rand recommended for > 1 population, which we assume to have
-                            lam_sparse=0.005) # recommended by devs to be between 1e-2 and 1e-1
+        raise NotImplementedError("Current env cannot run SCA")
+        #return SCANonlinear(n_components=num_components,
+        #                    n_epochs=10000,
+        #                    init=random_state_SCA,   # rand recommended for > 1 population, which we assume to have
+        #                    lam_sparse=0.005) # recommended by devs to be between 1e-2 and 1e-1
     elif method == "PCA":
         # fully deterministic
         return PCA(n_components=num_components)
@@ -237,6 +239,7 @@ def main(options):
         ds = ds.add_column(k, v.tolist())
     
     # save results
+    print(f"Trying to make {options.result_path}...")
     makedirs(dirname(options.result_path), exist_ok=True)
     write_dataset(ds, options.result_path)
 

@@ -1,5 +1,5 @@
 from data_and_encoder import read_precalculated_embeddings
-from linearity_metrics import evaluate_pairset
+from linearity_metrics_cosine_ndcg_and_auc import evaluate_pairset   # newer version
 import json
 from dataclasses import asdict
 import os
@@ -14,20 +14,21 @@ if len(sys.argv) == 1: #
     print(asdict(r))
     exit()
 
-embedding_column_names = ("emb1", "emb2")
-embs = sys.argv[1]
-assert os.path.exists(embs), "No embedding file found."
-X, Y, ds, _ = read_precalculated_embeddings(embs, embedding_column_names)
-#if len(sys.argv) < 2:
-save_path = embs.replace("embeddings", "knn_results", 1).replace(".pkl", ".json")
-#else:
-#    save_path = sys.argv[2]
-os.makedirs(os.path.dirname(save_path), exist_ok=True)
-r = evaluate_pairset(X,Y)
-
 def save_report_json(report, path: str) -> None:
+    # to_dict() converts the per-query numpy arrays to lists and nan/inf to None (asdict() keeps the arrays)
     with open(path, "w", encoding="utf-8") as f:
-        json.dump(asdict(report), f, indent=2, sort_keys=True)
+        json.dump(report.to_dict(), f, indent=2, sort_keys=True)
 
-print(asdict(r))
-save_report_json(r, save_path)
+if len(sys.argv) > 1:
+    for embs in sys.argv[1:]:
+        assert os.path.exists(embs), f"No embedding file found: {embs}"
+        assert embs.endswith(".pkl"), f"Give a pickle file"
+        embedding_column_names = ("emb1", "emb2")
+        X, Y, ds, _ = read_precalculated_embeddings(embs, embedding_column_names)
+        save_path = embs.replace("embeddings", "knn_results", 1).replace(".pkl", ".json")
+        os.makedirs(os.path.dirname(save_path), exist_ok=True)
+        r = evaluate_pairset(X,Y)
+        #print(f"---{embs}---")
+        #print(asdict(r))
+        #print(f"---{'-'*len(embs)}---")
+        save_report_json(r, save_path)

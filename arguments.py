@@ -1,8 +1,7 @@
 from jsonargparse import ArgumentParser, ActionConfigFile
 from ast import literal_eval
 from pprint import pp as prettyprint
-from os.path import exists, splitext
-
+from os.path import exists, splitext, basename
 
 
 # Arguments defined here
@@ -16,12 +15,12 @@ saving_options = parser.add_argument_group("Saving parameters")
 
 # method: ICA, SCA, PCA, etc
 method_options.add_argument('--method', choices=["ICA", "SCA", "nonlinear-SCA", "PCA"],
-                    help="Which method to use.")
+                    help="Which fitting method to use.")
 method_options.add_argument('--dim', '--num_components', type=int|float,
                     help='How many components assumed in I/SCA. 0 implies model\'s embedding dimension, (0,1) implies level of variance optimisation.')
 method_options.add_argument('--prefitted_model', type=str, default=None,
                     help="Location for pretrained ICA model that will be used. NOTE that fully saving and SCA model is currently impossible.\
-                        \nUsng this sets other model parameters to None.")
+                        \nUsing this sets other model parameters to None.")
 method_options.add_argument('--random_init', action="store_true",
                     help='Dataset filtering and shuffling uses seed; whether to use the same seed for the I/SCA model or not. Usefull for stability testing: same data, different model.')
 
@@ -51,6 +50,11 @@ embedder_options.add_argument('--prompt', default=None, type=str,
                     help='Text promt template to be prepended to the input texts in format Instruct: <prompt>\nQuery: <text instance>')
 embedder_options.add_argument('--embs','--embeddings', type=str, default=None,
                     help="Saving location for calculated embeddings, end in .pkl for pickling and .hf for huggingface. Additionally, if this exists, it is read and no recalculation is done.")
+# opt-in fixes for library-version dependent models, see embedding_fixes.py; "default" changes nothing
+embedder_options.add_argument('--attention', choices=["default", "causal", "bidirectional"], default="default",
+                    help="Force the attention type of the encoder (and verify it with a probe). default == leave the model as loaded.")
+embedder_options.add_argument('--eos', choices=["default", "add", "none"], default="default",
+                    help="Force (add) or remove (none) the EOS token appended by the tokenizer. default == leave the tokenizer as loaded.")
 embedder_options.add_argument('--embedding_column_names', type=str|tuple, default=("emb1", "emb2"),
                     help="Which columns to read from precalculated embeddings, give as str(tuple). Only for reading embeddings, written with default values.")
 
@@ -90,7 +94,7 @@ def parse_further(options):
     assert options.method and options.dim or options.prefitted_model, "Neither a prefitted model or complete model params given. Give --method and --dim or --prefitted_model"
 
     # check that we have data and values to read and encoder OR ready made encodings
-    assert (options.data_name and options.columns and options.model_name) or (options.embs and exist(options.embs)), \
+    assert (options.data_name and options.columns and options.model_name) or (options.embs and exists(options.embs)), \
         f"Either give --data_name, --columns and --model_name or path to precalculated embeddings --embs."
     # check that "paired values" are given correctly
     options.columns = tuple(eval_tuple(options.columns))
@@ -116,12 +120,14 @@ def parse_further(options):
         if options.save_fitted is not None:
             print("WARNING: Cannot save a fitted model when using a prefitted model, setting --save_fit parameter to None.")
             options.save_fitted == None
-
+    dimension = str(options.dim)
+    parsed_data_name = ''.join([c if c.isalnum() else "-" for c in basename(options.data_name)])  # for save saving
+    if options.data_split:
+        parsed_data_name += ":" + options.data_split   # add split with colon notation, makes reading 
     # make default result path if not given AND we're not using prefitted model => at least --method and --dim should exist.
     if options.result_path is None:
         # create a default result path 
         assert options.dim, f"Cannot construct default result saving path, --dim missing, correct or give explicit --result_path."
-        dimension = str(options.dim)
         assert options.model_name, f"Cannot construct default result saving path, --model_name missing, correct or give explicit --result_path."
         if options.model_name[-1] == "/":
             options.model_name = options.model_name[:-1]  # i.e. if a local path, remove last "/" 
@@ -140,6 +146,9 @@ def parse_further(options):
                 if ext in [".tsv", ".csv", ".hf", ".jsonl"]:
                     options.stat_path=options.stat_path.replace(ext, ".json")
             else:
+                if options.model_name[-1] == "/":
+                    options.model_name = options.model_name[:-1]  # i.e. if a local path, remove last "/" 
+                parsed_model_name = basename(options.model_name)
                 if options.prompt:
                     options.stat_path = f"stats_with_prompt/{options.method}_dim_{dimension}/{parsed_data_name}__{parsed_model_name}_stats.json"
                 else:

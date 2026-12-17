@@ -1,5 +1,5 @@
 from sklearn.decomposition import FastICA, PCA
-from sca.models import SCA, SCANonlinear
+#from sca.models import SCA, SCANonlinear
 from sklearn.preprocessing import normalize
 from sentence_transformers import SentenceTransformer
 from datasets import load_dataset, load_from_disk, DatasetDict, Dataset, Value
@@ -52,7 +52,6 @@ def get_embedding_openai(texts, model="text-embedding-3-small", chunk_size=500):
 
 
 def get_embedding_gemini(texts, model="gemini-embedding-001", chunk_size=100):
-    # force bc I'm getting tired.... TODO as they say
     chunk_size=90
     embeddings = []
     if isinstance(texts, str):
@@ -81,25 +80,25 @@ def init_model(method, num_components, random_init):
         # this makes it possible to have deterministic data split but non-deterministic model init
         random_state = np.random.default_rng().integers(0,100000)
         # you can also set these for SCA, however rand is recommended here
-        random_state_SCA = "rand"
+        #random_state_SCA = "rand"
     else:
         random_state = seed
-        random_state_SCA = "pca"
+        #random_state_SCA = "pca"
     if method == "ICA":
         return FastICA(n_components=num_components,
                        random_state=random_state,
                        whiten='unit-variance', 
                        max_iter=500000)
-    elif method == "SCA":
-        return SCA(n_components=num_components,
-                   n_epochs=10000,
-                   init=random_state_SCA,   # rand recommended for > 1 population, which we assume to have
-                   lam_sparse=0.005)  # recommended by devs to be between 1e-2 and 1e-1
-    elif method == "nonlinear-SCA":
-        return SCANonlinear(n_components=num_components,
-                            n_epochs=10000,
-                            init=random_state_SCA,   # rand recommended for > 1 population, which we assume to have
-                            lam_sparse=0.005) # recommended by devs to be between 1e-2 and 1e-1
+    #elif method == "SCA":
+    #    return SCA(n_components=num_components,
+    #               n_epochs=10000,
+    #               init=random_state_SCA,   # rand recommended for > 1 population, which we assume to have
+    #               lam_sparse=0.005)  # recommended by devs to be between 1e-2 and 1e-1
+    #elif method == "nonlinear-SCA":
+    #    return SCANonlinear(n_components=num_components,
+    #                        n_epochs=10000,
+    #                        init=random_state_SCA,   # rand recommended for > 1 population, which we assume to have
+    #                        lam_sparse=0.005) # recommended by devs to be between 1e-2 and 1e-1
     elif method == "PCA":
         # fully deterministic
         return PCA(n_components=num_components)
