@@ -1,8 +1,8 @@
 #!/bin/bash
 #SBATCH --job-name=embed
-#SBATCH --account=project_2000539
+#SBATCH --account=project_2022882
 #SBATCH --partition=gpumedium
-#SBATCH --time=00:40:00
+#SBATCH --time=02:40:00
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1 --cpus-per-task=1  # The product should be 72 if requesting 1 GPU per node
 #SBATCH --mem-per-cpu=1G

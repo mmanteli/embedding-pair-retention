@@ -20,7 +20,7 @@ DO_NOT_OVERWRITE = True
 # contains definitions and futher parsing
 from arguments import parser, parse_further
 # opt-in fixes for library-version dependent models (nemotron, e5-mistral), see embedding_fixes.py
-from embedding_fixes import prepare_model, eos_guard, write_settings
+from embedding_fixes import prepare_model, verify_against_reference, write_settings
 
 
 # snowflake formats
@@ -374,12 +374,15 @@ def read_and_embed_paired_dataset(options):
         {ds[key2][1]}
         """)
     try:
-        with eos_guard(model, eos_mode) as eos_stats:
-            embeds1.extend(embed(model, query_side_instruction, ds[key1], options.batch_size))
-            embeds2.extend(embed(model, document_side_instruction, ds[key2], options.batch_size))
+        embeds1.extend(embed(model, query_side_instruction, ds[key1], options.batch_size))
+        embeds2.extend(embed(model, document_side_instruction, ds[key2], options.batch_size))
+        if attention_mode != "default" or eos_mode != "default":
+            # check that encode() really used the fixed setup (must run before undo_fixes)
+            settings["reference_check"] = {
+                key1: verify_against_reference(model, ds[key1], query_side_instruction, embeds1, eos_mode),
+                key2: verify_against_reference(model, ds[key2], document_side_instruction, embeds2, eos_mode)}
     finally:
         undo_fixes()  # remove monkeypatches (no-op with the defaults)
-    settings["eos_check"] = eos_stats
     settings["query_instructions"] = query_side_instruction
     settings["document_instructions"] = document_side_instruction
 

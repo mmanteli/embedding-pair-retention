@@ -33,7 +33,7 @@ data_config=$1
 
 # check that it leads to file
 if ! [[ -f $data_config ]]; then
-    data_config="configs/no_prompt/${data_config}.json"
+    data_config="configs/with_prompt/${data_config}.json"
     if ! [[ -f $data_config ]]; then
         echo "Could not find corresponding data config."
         exit 1

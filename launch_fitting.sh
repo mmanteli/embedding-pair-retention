@@ -45,7 +45,8 @@ dataset_basename=$(basename $data_config .json)
 withprompt=$(basename "$(dirname "$data_config")")
 
 # define models here
-models=(/scratch/project_2022882/amanda/anonymous-repo/models/* text-embedding-3-large text-embedding-3-small gemini-embedding-001)
+models=(/scratch/project_2022882/amanda/anonymous-repo/models/nvidia__llama-embed-nemotron-8b /scratch/project_2022882/amanda/anonymous-repo/models/intfloat__e5-mistral-7b-instruct) 
+#models=(/scratch/project_2022882/amanda/anonymous-repo/models/* text-embedding-3-large text-embedding-3-small gemini-embedding-001)
 #models=("text-embedding-3-large" "text-embedding-3-small")
 # remove unwanted models if needed
 #bad_model=""
@@ -85,14 +86,14 @@ for model in "${models[@]}"; do
         for path_to_data in $dataset_local_path/tatoeba*; do
             lang=${path_to_data##*.}
             # define saving locations
-            save_embeddings="embeddings/${withprompt}/${dataset_basename}.${lang}/${model_basename}.pkl"
+            save_embeddings="embeddings_roihu_fix/${withprompt}/${dataset_basename}.${lang}/${model_basename}.pkl"
             # we want to have these precalculated:
             if ! [[ -f $save_embeddings ]]; then
                 echo "No embeddings for ${withprompt}/${dataset_basename}.${lang}/${model_basename}"
                 continue 1
             fi
-            save_results="results/${method}_${dim}/${withprompt}/${dataset_basename}.${lang}/${model_basename}.hf"
-            save_fitted_model="fitted_models/${method}_${dim}/${withprompt}/${dataset_basename}.${lang}/${model_basename}.pkl"
+            save_results="results_fix/${method}_${dim}/${withprompt}/${dataset_basename}.${lang}/${model_basename}.hf"
+            save_fitted_model="fitted_models_fix/${method}_${dim}/${withprompt}/${dataset_basename}.${lang}/${model_basename}.pkl"
             CMD_lang=("${CMD[@]}" --data_name=$path_to_data --embs=$save_embeddings --result_path=$save_results --save_fitted=$save_fitted_model)
             if [[ -e $save_results ]]; then
                 echo "Results for model&dataset combination exists already; not overriding, exiting..."
@@ -100,7 +101,7 @@ for model in "${models[@]}"; do
             fi
             if [[ -f $save_embeddings ]]; then
                 wait_for_space
-                sbatch --job-name="ICA_${dim}_${dataset_basename}-${lang}" --output="logs/${method}_${dim}/${withprompt}/${dataset_basename}.${lang}/${model_basename}/%x-%j.out" slurm_run_command_cpu.sh "${CMD_lang[@]}"
+                sbatch --job-name="ICA_${dim}_${dataset_basename}-${lang}_fix" --output="logs/${method}_${dim}_fix/${withprompt}/${dataset_basename}.${lang}/${model_basename}/%x-%j.out" slurm_run_command_cpu.sh "${CMD_lang[@]}"
             fi
         done
         ;;
@@ -109,14 +110,14 @@ for model in "${models[@]}"; do
         for path_to_data in $dataset_local_path/web-faq*; do
             lang=${path_to_data##*.}
             # define saving locations
-            save_embeddings="embeddings/${withprompt}/${dataset_basename}.${lang}/${model_basename}.pkl"
+            save_embeddings="embeddings_roihu_fix/${withprompt}/${dataset_basename}.${lang}/${model_basename}.pkl"
             # we want to have these precalculated:
             if ! [[ -f $save_embeddings ]]; then
                 echo "No embeddings for ${withprompt}/${dataset_basename}.${lang}/${model_basename}"
                 continue 1
             fi
-            save_results="results/${method}_${dim}/${withprompt}/${dataset_basename}.${lang}/${model_basename}.hf"
-            save_fitted_model="fitted_models/${method}_${dim}/${withprompt}/${dataset_basename}.${lang}/${model_basename}.pkl"
+            save_results="results_fix/${method}_${dim}/${withprompt}/${dataset_basename}.${lang}/${model_basename}.hf"
+            save_fitted_model="fitted_models_fix/${method}_${dim}/${withprompt}/${dataset_basename}.${lang}/${model_basename}.pkl"
             CMD_lang=("${CMD[@]}" --data_name=$path_to_data --embs=$save_embeddings --result_path=$save_results --save_fitted=$save_fitted_model)
             if [[ -e $save_results ]]; then
                 echo "Results for model&dataset combination exists already; not overriding, exiting..."
@@ -124,7 +125,7 @@ for model in "${models[@]}"; do
             fi
             if [[ -f $save_embeddings ]]; then
                 wait_for_space
-                sbatch --job-name="ICA_${dim}_${dataset_basename}-${lang}" --output="logs/${method}_${dim}/${withprompt}/${dataset_basename}.${lang}/${model_basename}/%x-%j.out" slurm_run_command_cpu.sh "${CMD_lang[@]}"
+                sbatch --job-name="ICA_${dim}_${dataset_basename}-${lang}_fix" --output="logs/${method}_${dim}_fix/${withprompt}/${dataset_basename}.${lang}/${model_basename}/%x-%j.out" slurm_run_command_cpu.sh "${CMD_lang[@]}"
             fi
         done
         ;;
@@ -137,14 +138,14 @@ for model in "${models[@]}"; do
             continue 1
         fi
         # define saving locations
-        save_embeddings="embeddings/${withprompt}/${dataset_basename}/${model_basename}.pkl"
+        save_embeddings="embeddings_roihu_fix/${withprompt}/${dataset_basename}/${model_basename}.pkl"
         # we want to have these precalculated:
         if ! [[ -f $save_embeddings ]]; then
             echo "No embeddings for embeddings/${withprompt}/${dataset_basename}/${model_basename}.pkl"
             continue 1
         fi
-        save_results="results/${method}_${dim}/${withprompt}/${dataset_basename}/${model_basename}.hf"
-        save_fitted_model="fitted_models/${method}_${dim}/${withprompt}/${dataset_basename}/${model_basename}.pkl"
+        save_results="results_fix/${method}_${dim}/${withprompt}/${dataset_basename}/${model_basename}.hf"
+        save_fitted_model="fitted_models_fix/${method}_${dim}/${withprompt}/${dataset_basename}/${model_basename}.pkl"
         CMD+=(--data_name=$path_to_data --embs=$save_embeddings --result_path=$save_results --save_fitted=$save_fitted_model)
         if [[ -e $save_results ]]; then
             echo "Results for model&dataset combination exists already; not overriding, exiting..."
@@ -152,7 +153,7 @@ for model in "${models[@]}"; do
         fi
         if [[ -f $save_embeddings ]]; then
             wait_for_space
-            sbatch --job-name="ICA_${dim}_${dataset_basename}" --output="logs/${method}_${dim}/${withprompt}/${dataset_basename}/${model_basename}/%x-%j.out" slurm_run_command_cpu.sh "${CMD[@]}"
+            sbatch --job-name="ICA_${dim}_${dataset_basename}_fix" --output="logs/${method}_${dim}_fix/${withprompt}/${dataset_basename}/${model_basename}/%x-%j.out" slurm_run_command_cpu.sh "${CMD[@]}"
         fi
         ;;
     esac

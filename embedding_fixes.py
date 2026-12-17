@@ -14,7 +14,6 @@ With --attention default and --eos default nothing is changed: only diagnostics 
 import inspect
 import json
 import sys
-from contextlib import contextmanager
 
 # models known to need a fix on Roihu (transformers 5.x); used only to print a warning
 KNOWN_AFFECTED = {
@@ -107,50 +106,57 @@ def set_eos(model, mode):
     report(f"  set tokenizer post-processor: single='{pre}$A{post}'")
 
 
-@contextmanager
-def eos_guard(model, mode):
-    """Check that every tokenized input fed to the model ends with EOS.
+def verify_against_reference(model, texts, instruction, embeddings, eos_mode, n=8, min_cos=0.999):
+    """End-to-end check that model.encode() really used the fixed setup.
 
-    mode == 'add': raise if any input does not end with EOS (or if no batch could be checked).
-    otherwise, for last-token-pooling models: only warn (does not modify anything).
-    Yields a dict with the counts.
+    Recomputes the first n embeddings by hand through the probed backbone (model[0].auto_model, with the
+    fixed tokenizer and attention still active): tokenizer -> backbone -> pooling -> normalize, and
+    compares them with what encode() returned. This does not rely on how sentence-transformers calls
+    the model internally (in ST 6.3 neither a model[0].tokenize spy nor a forward hook on auto_model
+    sees the encode() batches).
+    With --eos add it also requires every hand-tokenized input to end with EOS.
+    Raises on mismatch. Must be called BEFORE the fixes are undone. Returns a dict for the settings file.
     """
-    stats = {"batches": 0, "rows": 0, "rows_without_eos": 0}
-    check = mode == "add" or pooling_mode(model) == "lasttoken"
-    first = model[0]
-    eos_id = model.tokenizer.eos_token_id
-    if not check or eos_id is None:
-        yield stats
-        return
-    orig = first.tokenize
+    import numpy as np
+    import torch
+    mods = [type(m).__name__ for m in model]
+    if mods[0] != "Transformer" or any(m not in ("Transformer", "Pooling", "Normalize") for m in mods):
+        raise RuntimeError(f"reference check: unsupported module stack {mods}, cannot verify the fixes")
+    mode = pooling_mode(model)
+    if mode not in ("lasttoken", "mean", "cls"):
+        raise RuntimeError(f"reference check: unsupported pooling mode {mode!r}, cannot verify the fixes")
 
-    def spy(*args, **kwargs):
-        feats = orig(*args, **kwargs)
-        ids, mask = feats["input_ids"], feats["attention_mask"]
-        if model.tokenizer.padding_side == "left":
-            last = ids[:, -1]
-        else:
-            last = ids.gather(1, (mask.sum(1) - 1).clamp(min=0).unsqueeze(1)).squeeze(1)
-        bad = int((last != eos_id).sum())
-        stats["batches"] += 1
-        stats["rows"] += int(ids.shape[0])
-        stats["rows_without_eos"] += bad
-        if bad and mode == "add":
-            raise RuntimeError(f"--eos add: {bad}/{ids.shape[0]} inputs in a batch do not end with EOS")
-        return feats
-
-    first.tokenize = spy
-    try:
-        yield stats
-    finally:
-        del first.tokenize  # restore the class method
-    if mode == "add" and stats["batches"] == 0:
-        raise RuntimeError("--eos add: could not verify EOS, the tokenize() spy saw no batches")
-    if stats["rows_without_eos"]:
-        report(f"WARNING: {stats['rows_without_eos']}/{stats['rows']} inputs did not end with EOS "
-               f"(last-token pooling model; check whether the model card requires EOS, if so use --eos add).")
+    hf, tok = model[0].auto_model, model.tokenizer
+    hf.eval()
+    dev = next(hf.parameters()).device
+    n = min(n, len(texts))
+    batch = [(instruction or "") + t for t in list(texts)[:n]]   # encode() prepends the prompt as a string
+    feats = tok(batch, return_tensors="pt", padding=True, truncation=True, max_length=model.max_seq_length)
+    ids, mask = feats["input_ids"].to(dev), feats["attention_mask"].to(dev)
+    pos = torch.arange(ids.shape[1], device=dev).expand_as(ids)
+    last_idx = (pos * mask.bool()).max(1).values                    # last real token, any padding side
+    if eos_mode == "add":
+        last = ids.gather(1, last_idx.unsqueeze(1)).squeeze(1)
+        bad = int((last != tok.eos_token_id).sum())
+        if bad:
+            raise RuntimeError(f"reference check: {bad}/{n} hand-tokenized inputs do not end with EOS")
+    with torch.no_grad():
+        h = hf(input_ids=ids, attention_mask=mask).last_hidden_state.float()
+    if mode == "lasttoken":
+        e = h[torch.arange(n, device=dev), last_idx]
+    elif mode == "cls":
+        e = h[:, 0]
     else:
-        report(f"  EOS check: all {stats['rows']} inputs end with EOS")
+        m = mask.unsqueeze(-1).float()
+        e = (h * m).sum(1) / m.sum(1).clamp(min=1e-9)
+    ref = torch.nn.functional.normalize(e, dim=-1).cpu().numpy().astype(np.float64)
+    got = np.asarray(embeddings[:n], dtype=np.float64)
+    cos = (ref * got).sum(1) / (np.linalg.norm(ref, axis=1) * np.linalg.norm(got, axis=1))
+    report(f"  reference check ({mode} pooling, {n} rows, padded batch): min cos {cos.min():.6f}, mean cos {cos.mean():.6f}")
+    if cos.min() < min_cos:
+        raise RuntimeError(f"reference check failed: encode() output differs from the fixed backbone "
+                           f"(min cos {cos.min():.6f} < {min_cos}); the fixes did not reach encode()")
+    return {"rows": n, "pooling": mode, "min_cos": float(cos.min()), "mean_cos": float(cos.mean())}
 
 
 # ---------------------------------------------------------------------------
@@ -317,6 +323,9 @@ def prepare_model(model, model_name, attention="default", eos="default"):
     report(f"  versions: {settings['versions']}")
     settings["model"] = model_diagnostics(model)
     settings["tokenizer"] = tokenizer_check(model)
+    if eos == "default" and settings["model"]["pooling_mode"] == "lasttoken" and not settings["tokenizer"]["ends_eos"]:
+        report("WARNING: last-token pooling model, but the tokenizer does not append EOS. "
+               "Check whether the model card requires EOS; if so use --eos add.")
     if eos != "default":
         set_eos(model, eos)
         settings["tokenizer_after_eos_fix"] = tokenizer_check(model, " (after --eos)")

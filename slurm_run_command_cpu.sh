@@ -1,6 +1,6 @@
 #!/bin/bash
 #SBATCH --job-name=fit
-#SBATCH --account=project_2000539
+#SBATCH --account=project_2022882
 #SBATCH --partition=small
 #SBATCH --time=1:40:00
 #SBATCH --nodes=1

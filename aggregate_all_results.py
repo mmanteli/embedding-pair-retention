@@ -4,13 +4,15 @@ One row per (model, dataset). Every metric appears twice, with suffix _no_prompt
 (e.g. knn_at_10_with_prompt, ica32_gini_no_prompt, mteb_main_score_no_prompt). Missing values are NaN.
 Read it with:  pd.read_csv("aggregated_all_results.csv")
 
-recommended_prompting: "with_prompt" for the models whose MTEB results are in mteb_out/ (the
-mteb.get_model() reruns, whose registry entry adds prompts), "no_prompt" for the models whose MTEB results
-are only in mteb_out_sentence_transformers_wrapper_from_lumi/.
+recommended_prompting: "with_prompt" for the models whose MTEB results are in mteb_out/ (RERUN_MODELS: the
+mteb.get_model() reruns, whose registry entry adds prompts, and gemini-embedding-001), "no_prompt" for the
+models whose MTEB results are only in mteb_out_sentence_transformers_wrapper_from_lumi/.
 
-ICA and kNN columns come from stats/ICA_{dim}/{prompting}/... and knn_results/{prompting}/... as in
-aggregate_results.py. MTEB main scores (test split):
-- rerun models:
+ICA and kNN columns come from stats/ICA_{dim}/{prompting}/... and knn_results/{prompting}/..., with
+e5-mistral-7b-instruct and llama-embed-nemotron-8b taken from stats_fix/ and knn_results_roihu_fix/, as in
+aggregate_results.py (see there; ica{dim}_source_* / knn_source_* record which). MTEB main scores (test
+split):
+- rerun models (RERUN_MODELS):
     _with_prompt: mteb_out/<model>  (NaN until the reruns have finished)
     _no_prompt:   mteb_out_sentence_transformers_wrapper_from_lumi/<model>, earliest revision folder first.
                   RTE3 is NaN: those models have no own old-wrapper RTE3 run, and their crawled RTE3 scores
@@ -32,8 +34,8 @@ import sys
 import pandas as pd
 
 from aggregate_results import (
-    MTEB_NEW_DIR, MTEB_OLD_DIR, REPO, RERUN_MODELS, RTE_CRAWLED, RTE_LANG, SOURCE_DIRS,
-    collect_pair_results, load_mteb_scores, mteb_task_for, nan_if_none, read_json,
+    MTEB_OLD_DIR, REPO, RERUN_MODELS, RTE_CRAWLED, RTE_LANG, SOURCE_DIRS,
+    collect_pair_results, load_mteb_scores, load_new_mteb_scores, mteb_task_for, nan_if_none, read_json,
 )
 
 PROMPTING = ("no_prompt", "with_prompt")
@@ -44,7 +46,7 @@ def mteb_scores_by_prompting(hf_model, rte_crawled):
     """{prompting: {(task, subset): (score, source, revision, mteb_version)}} for one model."""
     old = load_mteb_scores(os.path.join(MTEB_OLD_DIR, hf_model.replace("/", "__")), hf_model, OLD_SOURCE)
     if hf_model in RERUN_MODELS:
-        new = load_mteb_scores(os.path.join(MTEB_NEW_DIR, hf_model.replace("/", "__")), hf_model, "mteb_out")
+        new = load_new_mteb_scores(hf_model)
         old = {k: v for k, v in old.items() if k[0] != "RTE3"}   # never take RTE3 from the crawl here
         return {"no_prompt": old, "with_prompt": new}
     for lang in RTE_LANG.values():
