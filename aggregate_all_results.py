@@ -10,7 +10,9 @@ models whose MTEB results are only in mteb_out_sentence_transformers_wrapper_fro
 
 ICA and kNN columns come from stats/ICA_{dim}/{prompting}/... and knn_results/{prompting}/..., with
 e5-mistral-7b-instruct and llama-embed-nemotron-8b taken from stats_fix/ and knn_results_roihu_fix/, as in
-aggregate_results.py (see there; ica{dim}_source_* / knn_source_* record which). MTEB main scores (test
+aggregate_results.py (see there; ica{dim}_source_* / knn_source_* record which). kNN results on the
+MTEB-only data (knn_results_mteb_only/ and knn_results_mteb_only_roihu_fix/, same fix rules) are separate
+columns knn_mteb_only_*_{prompting}. MTEB main scores (test
 split):
 - rerun models (RERUN_MODELS):
     _with_prompt: mteb_out/<model>  (NaN until the reruns have finished)

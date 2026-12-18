@@ -24,9 +24,12 @@ if len(sys.argv) > 1:
         assert os.path.exists(embs), f"No embedding file found: {embs}"
         assert embs.endswith(".pkl"), f"Give a pickle file"
         embedding_column_names = ("emb1", "emb2")
-        X, Y, ds, _ = read_precalculated_embeddings(embs, embedding_column_names)
-        save_path = embs.replace("embeddings", "knn_results", 1).replace(".pkl", ".json")
+        X, Y, ds, _ = read_precalculated_embeddings(embs, embedding_column_names, filt=("source", "mteb"))
+        save_path = embs.replace("embeddings", "knn_results_mteb_only", 1).replace(".pkl", ".json")
         os.makedirs(os.path.dirname(save_path), exist_ok=True)
+        if os.path.exists(save_path):
+            print(f"RESULTS ALREADY EXIST ({save_path}), SKIPPING")
+            continue
         r = evaluate_pairset(X,Y)
         #print(f"---{embs}---")
         #print(asdict(r))

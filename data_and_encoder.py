@@ -326,12 +326,19 @@ def write_dataset(ds, path):
 #-----------------------------------Encoding "runners"-------------------------------------#
 
 
-def read_precalculated_embeddings(path, columns):
+def read_precalculated_embeddings(path, columns, filt=None):
     """Read a file containing a dataset with texts and precalculated embeddings."""
     if ".pkl" in path:
         ds = read_pickled_data(path)
     else:
         ds = read_formatted_data(path)
+    if filt:
+        if "summeval" not in path:
+            column, key = filt
+            ds = ds.filter(lambda example: example[column]==key)
+            report(f"After filtering with {filt}; {len(ds)}")
+        else:
+            pass # summeval only one source possibility
     t1 = np.array(ds[columns[0]])
     t2 = np.array(ds[columns[1]])
     print(f'Read pre-calculated embeddings, shape: {t1.shape}, {t2.shape}')

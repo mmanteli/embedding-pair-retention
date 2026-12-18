@@ -23,7 +23,7 @@ wait_for_space() {
 
 
 embedding_path="/scratch/project_2022882/amanda/anonymous-repo/embedding-pair-retention/embeddings_roihu_fix"
-files_per_job=10
+files_per_job=2
 # slurm_run_command_cpu.sh asks for 1:30h; 10 files per job may need more, overrides the template
 time_limit="00:40:00"
 
@@ -36,7 +36,7 @@ all_files=( ${embedding_path}/*/*/*.pkl )
 # (same path mapping as run_knn.py: embeddings -> knn_results, .pkl -> .json)
 todo=()
 for f in "${all_files[@]}"; do
-    result="${f/embeddings/knn_results}"
+    result="${f/embeddings/knn_results_mteb_only}"
     result="${result%.pkl}.json"
     if [[ -f $result ]]; then
         continue
@@ -57,5 +57,5 @@ for (( i=0; i<${#todo[@]}; i+=files_per_job )); do
     echo "Job $(( i/files_per_job + 1 )): ${#chunk[@]} files, first: ${chunk[0]}"
     CMD=(python run_knn.py "${chunk[@]}")
     wait_for_space
-    sbatch --job-name="knn_stats_fix" --time="$time_limit" --output="logs/knn_stats_fix/%x-%j.out" slurm_run_command_cpu.sh "${CMD[@]}"
+    sbatch --job-name="knn_stats_mteb_only" --time="$time_limit" --output="logs/knn_stats_mteb_only_regular_embeddings/%x-%j.out" slurm_run_command_cpu.sh "${CMD[@]}"
 done

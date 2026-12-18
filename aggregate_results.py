@@ -12,6 +12,9 @@ Sources (all opened read-only; nothing in them is modified, moved or created):
   llama-embed-nemotron-8b (FIX_MODEL_FILES): their with_prompt values come only from these directories
   (NaN if a file is missing), their no_prompt values from here if a file exists, else from the originals.
   Columns ica{dim}_source / knn_source record "original" or "roihu_fix".
+- knn_results_mteb_only/{prompting}/{dataset}/{model}.json -> separate columns knn_mteb_only_* (e.g.
+  knn_mteb_only_at_10, knn_mteb_only_source); the two fix models are read from
+  knn_results_mteb_only_roihu_fix/ with the same rules as above. These never override the knn_* columns.
 - MTEB main scores (test split), which don't depend on the prompting option:
   1. RERUN_MODELS (the 8 get_model() reruns, mteb_evaluation/notes.md, plus gemini-embedding-001, which
      was re-evaluated with launch_mteb_closed_weight.sh and is stored as mteb_out/gemini__...): only
@@ -45,7 +48,16 @@ RTE_CRAWLED = os.path.join(MTEB_OLD_DIR, "rte_crawled.json")
 # stats_roihu_fix.)
 STATS_FIX_DIR = os.path.join(REPO, "stats_fix")
 KNN_FIX_DIR = os.path.join(REPO, "knn_results_roihu_fix")
-SOURCE_DIRS = [STATS_DIR, KNN_DIR, STATS_FIX_DIR, KNN_FIX_DIR, MTEB_NEW_DIR, MTEB_OLD_DIR]
+# kNN results computed on the MTEB-only data (same layout and schema as knn_results/), as separate columns
+KNN_MTEB_ONLY_DIR = os.path.join(REPO, "knn_results_mteb_only")
+KNN_MTEB_ONLY_FIX_DIR = os.path.join(REPO, "knn_results_mteb_only_roihu_fix")
+# (original dir, fix dir, column prefix); the fix dir is used for FIX_MODEL_FILES, as for stats
+KNN_GROUPS = [
+    (KNN_DIR, KNN_FIX_DIR, "knn_"),
+    (KNN_MTEB_ONLY_DIR, KNN_MTEB_ONLY_FIX_DIR, "knn_mteb_only_"),
+]
+SOURCE_DIRS = [STATS_DIR, KNN_DIR, STATS_FIX_DIR, KNN_FIX_DIR, KNN_MTEB_ONLY_DIR, KNN_MTEB_ONLY_FIX_DIR,
+               MTEB_NEW_DIR, MTEB_OLD_DIR]
 
 # Models whose pair results are taken from the fix directories (STATS_FIX_DIR, KNN_FIX_DIR). Their original with_prompt results
 # are broken, so with_prompt is read ONLY from the fix directories (NaN if a fix file doesn't exist yet).
@@ -129,17 +141,17 @@ def flatten_ica(d, prefix):
     return row
 
 
-def flatten_knn(d):
+def flatten_knn(d, prefix="knn_"):
     row = {}
     for k, v in d.items():
         if k == "knn_scores":
-            row.update({f"knn_at_{kk}": nan_if_none(vv) for kk, vv in v.items()})
+            row.update({f"{prefix}at_{kk}": nan_if_none(vv) for kk, vv in v.items()})
         elif k == "knn_scores_percentage":
-            row.update({f"knn_pct_at_{kk.rstrip('%')}": nan_if_none(vv) for kk, vv in v.items()})
+            row.update({f"{prefix}pct_at_{kk.rstrip('%')}": nan_if_none(vv) for kk, vv in v.items()})
         elif isinstance(v, (list, dict)):
             continue   # per-query arrays (per_query_ranks, per_query_retention, per_query_retention_by_k)
         else:
-            row[f"knn_{k}"] = nan_if_none(v)
+            row[f"{prefix}{k}"] = nan_if_none(v)
     return row
 
 
@@ -175,20 +187,25 @@ def collect_pair_results():
             row.update(flatten_ica(read_json(path), f"ica{dim}_"))
             row[f"ica{dim}_source"] = source
 
-    for base_dir, source in ((KNN_DIR, "original"), (KNN_FIX_DIR, "roihu_fix")):
-        for path in sorted(glob.glob(os.path.join(base_dir, "*", "*", "*.json"))):
-            prompting, dataset, fname = os.path.relpath(path, base_dir).split(os.sep)
-            model_file = fname[:-5]
-            if source == "roihu_fix" and model_file not in FIX_MODEL_FILES:
-                continue
-            row = row_for(model_file, prompting, dataset)
-            if source == "original" and not use_original(model_file, prompting):
-                continue
-            if source == "roihu_fix":   # drop the original values so no stale key survives
-                for k in [k for k in row if k.startswith("knn_")]:
+    # kNN groups: (original dir, fix dir, column prefix). Each group gets its own columns and source column.
+    for orig_dir, fix_dir, prefix in KNN_GROUPS:
+        written = {}   # row key -> column names this group wrote (so a fix replaces exactly those)
+        for base_dir, source in ((orig_dir, "original"), (fix_dir, "roihu_fix")):
+            for path in sorted(glob.glob(os.path.join(base_dir, "*", "*", "*.json"))):
+                prompting, dataset, fname = os.path.relpath(path, base_dir).split(os.sep)
+                model_file = fname[:-5]
+                if source == "roihu_fix" and model_file not in FIX_MODEL_FILES:
+                    continue
+                row = row_for(model_file, prompting, dataset)
+                if source == "original" and not use_original(model_file, prompting):
+                    continue
+                key = (model_file, prompting, dataset)
+                for k in written.pop(key, ()):   # drop the original values so no stale key survives
                     del row[k]
-            row.update(flatten_knn(read_json(path)))
-            row["knn_source"] = source
+                values = flatten_knn(read_json(path), prefix)
+                values[f"{prefix}source"] = source
+                row.update(values)
+                written[key] = list(values)
 
     return rows
 
